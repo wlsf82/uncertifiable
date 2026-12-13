@@ -2,7 +2,7 @@
 
 A satirical, X-style social network that only accepts software testers without CTFL/ISTQB (or similar) certifications. The viewer is "logged in" and scrolls an infinite timeline of up to 1,000 posts.
 
-Live: https://claude.ai/artifact/AZvMJXyHzeHro3JUZv6Nya
+Live: https://uncertifiable.vercel.app
 
 ## Run locally
 
