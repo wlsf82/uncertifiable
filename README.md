@@ -28,6 +28,8 @@ All content and logic are in the `<script>` at the bottom of `index.html`:
 | House rules (right column and pinned post) | `RULES` |
 | Post mix (50% brag, 25% joke, 25% rejection) | `gen()` |
 | Total posts / batch size | `TOTAL` (1000), `STEP` (15) |
+| Following tab: default followed accounts | `FOLLOWING` (plus the Bouncer); "Who to follow" accounts are in `WHO` |
+| Following tab: post mix and length | `genF()`, `total` in `FEEDS.following` (150) |
 
 Posts are generated from a seeded random generator, so the timeline is the same on every visit. Changing a list changes which posts appear.
 

@@ -113,6 +113,13 @@ main{border-right:1px solid var(--line);min-height:100vh}
 .end{padding:36px 24px 48px;text-align:center;color:var(--muted)}
 .end b{display:block;color:var(--ink);font-size:20px;margin-bottom:4px}
 .fresh{animation:in .4s ease}
+.fhead{display:flex;align-items:center;gap:12px;padding:12px 16px;border-bottom:1px solid var(--line);background:var(--panel);color:var(--muted);font-size:14px}
+.fhead p{margin:0}.fhead b{color:var(--ink)}
+.fhead .stack{display:flex;flex:none}
+.fhead .stack .av{width:28px;height:28px;font-size:10px;border:2px solid var(--panel);margin-left:-8px}
+.fhead .stack .av:first-child{margin-left:0}
+.fhead .stack .av.bot svg{width:16px;height:16px}
+[hidden]{display:none!important}
 @keyframes in{from{opacity:0;translate:0 -6px}}
 
 /* right column */
@@ -205,8 +212,8 @@ aside.r{padding:8px 24px;display:flex;flex-direction:column;gap:16px}
     <button class="theme" aria-label="Toggle theme" data-i="moon" style="min-width:44px;min-height:44px;display:grid;place-items:center"></button>
    </div>
    <div class="tabs" role="tablist">
-    <button class="on" role="tab" aria-selected="true">For you</button>
-    <button role="tab" aria-selected="false">Following</button>
+    <button class="on" role="tab" aria-selected="true" data-tab="foryou">For you</button>
+    <button role="tab" aria-selected="false" data-tab="following">Following</button>
    </div>
   </div>
 
@@ -219,6 +226,7 @@ aside.r{padding:8px 24px;display:flex;flex-direction:column;gap:16px}
   </form>
 
   <div id="feed" aria-live="polite"></div>
+  <div id="ffeed" aria-live="polite" hidden></div>
   <div class="load" id="sentinel"><div class="spin" aria-label="Loading more posts"></div></div>
  </main>
 
@@ -457,29 +465,41 @@ const TOTAL=1000;
 const ages=[];{const r=rng(42);let m=1;for(let i=0;i<TOTAL;i++){ages.push(m);m+=2+Math.floor(r()*38)}}
 const now=new Date();
 const ago=m=>{if(m<60)return m+'m';if(m<1440)return Math.floor(m/60)+'h';const d=new Date(now.getTime()-m*6e4);return d.toLocaleDateString('en-US',{month:'short',day:'numeric'})};
-const mark=t=>t.replace(/(#\w+|@\w+)/g,'<span class="tag">$1</span>');
+const mark=t=>t.replace(/(?<![&\w])(#\w+|@\w+)/g,'<span class="tag">$1</span>');
 const av=p=>p.bot?'<div class="av bot">'+I.logo+'</div>':`<div class="av" style="--h1:${p.h1};--h2:${p.h2}">${p.ini}</div>`;
 
-const gen=i=>{
- const r=rng(i*9973+17);
- if(i===0)return{t:'pin',a:HQ,html:`<p class="txt">Welcome to <strong>Uncertifiable</strong>, the network for testers who prove it in code. One rule: no CTFL, ISTQB or similar certificates. Show us your repos instead.</p><ul class="rules">${RULES.slice(0,5).map(x=>'<li>'+x+'</li>').join('')}</ul>`,n:[1243,8822,41500,2100000]};
- const x=r();const big=r()<.06;
- const n=[Math.floor(r()*(big?900:80)),Math.floor(r()*(big?2600:180)),Math.floor(r()*(big?18000:900)),Math.floor((r()*(big?600:40)+2)*1000)];
- if(x<.5){
-  const a=person(r);
-  const d=DONE[(i*7+Math.floor(r()*DONE.length))%DONE.length];
-  let t=pick(r,TAIL);if(r()<.45)t+=' '+pick(r,TAGS);
-  const o=pick(r,OPEN);
-  return{t:'win',a,html:`<p class="txt"><strong>${o}</strong> ${mark(d+t)}</p>`,n};
- }
- if(x<.75){
-  const a=person(r);
-  const j=JOKES[(i*13+Math.floor(r()*5))%JOKES.length];
-  return{t:'joke',a,html:`<p class="txt">${mark(j)}</p>`,n};
- }
+const counts=(r,big)=>[Math.floor(r()*(big?900:80)),Math.floor(r()*(big?2600:180)),Math.floor(r()*(big?18000:900)),Math.floor((r()*(big?600:40)+2)*1000)];
+const mkWin=(r,a,i,n)=>{
+ const d=DONE[(i*7+Math.floor(r()*DONE.length))%DONE.length];
+ let t=pick(r,TAIL);if(r()<.45)t+=' '+pick(r,TAGS);
+ return{t:'win',a,html:`<p class="txt"><strong>${pick(r,OPEN)}</strong> ${mark(d+t)}</p>`,n};
+};
+const mkJoke=(r,a,i,n)=>({t:'joke',a,html:`<p class="txt">${mark(JOKES[(i*13+Math.floor(r()*5))%JOKES.length])}</p>`,n});
+const mkDeny=(r,n)=>{
  const ap=applicant(r);const sc=26+Math.floor(r()*15);
  const lead=pick(r,['Application denied.','Membership request rejected.','Another one at the door. Not today.','Denied. The certificate is not the skill.','Rejected at the door.','No entry. Come back with code.']);
  return{t:'deny',a:BOT,html:`<p class="txt">${lead}</p><div class="deny"><span class="stamp">REJECTED</span><div class="who">${av(ap).replace('class="av"','class="av sm"')}<b>${ap.name}</b><span>${ap.handle}</span></div><dl><dt>Submitted</dt><dd>${pick(r,CERTS)}, score ${sc}/40</dd><dt>Reason</dt><dd>${pick(r,WHY)}</dd></dl><q>${pick(r,APPEAL)}</q></div>`,n};
+};
+
+/* "For you": everyone on the network */
+const gen=i=>{
+ const r=rng(i*9973+17);
+ if(i===0)return{t:'pin',a:HQ,html:`<p class="txt">Welcome to <strong>Uncertifiable</strong>, the network for testers who prove it in code. One rule: no CTFL, ISTQB or similar certificates. Show us your repos instead.</p><ul class="rules">${RULES.slice(0,5).map(x=>'<li>'+x+'</li>').join('')}</ul>`,n:[1243,8822,41500,2100000]};
+ const x=r(),n=counts(r,r()<.06);
+ if(x<.5)return mkWin(r,person(r),i,n);
+ if(x<.75)return mkJoke(r,person(r),i,n);
+ return mkDeny(r,n);
+};
+
+/* "Following": only accounts the viewer follows */
+const FOLLOWING=[11,23,37,58,73].map(s=>person(rng(s)));
+const WHO=[person(rng(7)),person(rng(99)),person(rng(512))];
+const followed=new Set();
+const pool=()=>[BOT,...FOLLOWING,...WHO.filter(p=>followed.has(p.handle))];
+const genF=i=>{
+ const r=rng(i*7919+31337),ps=pool(),a=ps[Math.floor(r()*ps.length)],n=counts(r,r()<.04);
+ if(a.bot)return mkDeny(r,n);
+ return r()<.55?mkWin(r,a,i+500,n):mkJoke(r,a,i+500,n);
 };
 
 const card=(p,i,fresh)=>{
@@ -487,29 +507,54 @@ const card=(p,i,fresh)=>{
  return `<article class="post${fresh?' fresh':''}${p.t==='joke'?' joke':''}" data-k="${i}">${av(p.a)}<div class="b">${p.t==='pin'?'<p class="pin">'+I.pin+'Pinned</p>':p.t==='joke'?'<p class="pin jk">'+I.smile+'Certification joke</p>':''}<div class="meta"><b>${p.a.name}</b>${v}<span>${p.a.handle} · ${p.age}</span></div>${p.html}<div class="acts"><button class="r" aria-label="Reply">${I.reply}<span>${num(p.n[0])}</span></button><button class="rt" aria-label="Repost">${I.rt}<span>${num(p.n[1])}</span></button><button class="lk" aria-label="Like">${I.heart}<span>${num(p.n[2])}</span></button><button aria-label="Views">${I.views}<span>${num(p.n[3])}</span></button><button class="bm" aria-label="Bookmark">${I.bookmark}</button></div></div></article>`;
 };
 
-/* ---------- feed + infinite scroll ---------- */
-const feed=document.getElementById('feed'),sent=document.getElementById('sentinel');
-const posts=new Map();let shown=0,busy=false;
-const STEP=15;
-const more=()=>{
- if(busy||shown>=TOTAL)return;busy=true;
- setTimeout(()=>{
-  const end=Math.min(TOTAL,shown+STEP);let h='';
-  for(let i=shown;i<end;i++){const p=gen(i);p.age=i===0?'Dec 1':ago(ages[i]);posts.set(String(i),p);h+=card(p,i)}
-  feed.insertAdjacentHTML('beforeend',h);shown=end;busy=false;
-  document.getElementById('loaded').textContent=shown.toLocaleString('en-US');
-  document.getElementById('bar').style.width=(shown/TOTAL*100)+'%';
-  if(shown>=TOTAL){sent.outerHTML='<div class="end"><b>That\'s all 1,000 posts.</b>You scrolled through the whole timeline. Time to go write a test.</div>';obs.disconnect()}
-  else if(sent.getBoundingClientRect().top<innerHeight+800)more();
- },shown?350:0);
+/* ---------- feeds + infinite scroll ---------- */
+const sent=document.getElementById('sentinel'),STEP=15,posts=new Map();
+const agesF=[];{const r=rng(4242);let m=3;for(let i=0;i<150;i++){agesF.push(m);m+=10+Math.floor(r()*120)}}
+const FEEDS={
+ foryou:{el:document.getElementById('feed'),total:TOTAL,shown:0,y:0,g:0,make:i=>{const p=gen(i);p.age=i===0?'Dec 1':ago(ages[i]);return p},key:i=>String(i),
+  end:'<div class="end"><b>That\'s all 1,000 posts.</b>You scrolled through the whole timeline. Time to go write a test.</div>'},
+ following:{el:document.getElementById('ffeed'),total:150,shown:0,y:0,g:0,make:i=>{const p=genF(i);p.age=ago(agesF[i]);return p},key:i=>'f'+i,
+  end:'<div class="end"><b>You\'re all caught up.</b>Follow more people from "Who to follow" to see more here.</div>'}
 };
+let tab='foryou',busy=false;
+const progress=()=>{const f=FEEDS.foryou;document.getElementById('loaded').textContent=f.shown.toLocaleString('en-US');document.getElementById('bar').style.width=(f.shown/f.total*100)+'%'};
+const more=()=>{
+ const f=FEEDS[tab];
+ if(busy||f.shown>=f.total)return;busy=true;const g=f.g;
+ setTimeout(()=>{
+  if(g!==f.g){busy=false;return}
+  const end=Math.min(f.total,f.shown+STEP);let h='';
+  for(let i=f.shown;i<end;i++){const p=f.make(i),k=f.key(i);posts.set(k,p);h+=card(p,k)}
+  f.el.insertAdjacentHTML('beforeend',h);f.shown=end;busy=false;
+  if(f===FEEDS.foryou)progress();
+  if(f.shown>=f.total)f.el.insertAdjacentHTML('beforeend',f.end);
+  sync();
+  if(f.shown<f.total&&sent.getBoundingClientRect().top<innerHeight+800)more();
+ },f.shown?350:0);
+};
+const sync=()=>{sent.hidden=FEEDS[tab].shown>=FEEDS[tab].total};
 const obs=new IntersectionObserver(e=>{if(e[0].isIntersecting)more()},{rootMargin:'800px'});
 obs.observe(sent);
 
+/* header of the Following tab: who's in it */
+const folHead=()=>{const ps=pool();return `<div class="fhead"><div class="stack">${ps.slice(0,7).map(av).join('')}</div><p>Posts from the <b>${ps.length} accounts</b> you follow.</p></div>`};
+const resetFollowing=()=>{const f=FEEDS.following;f.g++;f.shown=0;f.y=0;f.el.innerHTML=folHead()+mine.map(k=>card(posts.get(k),k)).join('')};
+const mine=[];
+
+const show=t=>{
+ if(t===tab)return scrollTo({top:0,behavior:'smooth'});
+ FEEDS[tab].y=scrollY;tab=t;
+ for(const [k,f] of Object.entries(FEEDS))f.el.hidden=k!==t;
+ document.querySelectorAll('.tabs button').forEach(x=>{const on=x.dataset.tab===t;x.classList.toggle('on',on);x.setAttribute('aria-selected',on)});
+ scrollTo(0,FEEDS[t].y);sync();busy=false;
+ if(!FEEDS[t].shown)more();
+};
+document.querySelectorAll('.tabs button').forEach(b=>b.onclick=()=>show(b.dataset.tab));
+
 /* ---------- interactions ---------- */
 const toast=(m,bad)=>{const t=document.getElementById('toast');t.textContent=m;t.className='toast show'+(bad?' bad':'');clearTimeout(toast.h);toast.h=setTimeout(()=>t.className='toast',2600)};
-feed.addEventListener('click',e=>{
- const b=e.target.closest('button');if(!b)return;
+const onFeedClick=e=>{
+ const b=e.target.closest('.post button');if(!b)return;
  const p=posts.get(b.closest('.post').dataset.k);
  if(b.classList.contains('lk')||b.classList.contains('rt')){
   const k=b.classList.contains('lk')?2:1,on=b.classList.toggle('on');
@@ -517,7 +562,8 @@ feed.addEventListener('click',e=>{
   if(k===1&&on)toast('Reposted');
  }else if(b.classList.contains('bm')){toast(b.classList.toggle('on')?'Added to your bookmarks':'Removed from bookmarks')}
  else if(b.classList.contains('r')){document.getElementById('draft').focus();scrollTo({top:0,behavior:'smooth'})}
-});
+};
+Object.values(FEEDS).forEach(f=>f.el.addEventListener('click',onFeedClick));
 
 const draft=document.getElementById('draft'),send=document.getElementById('send'),count=document.getElementById('count');
 draft.addEventListener('input',()=>{draft.style.height='auto';draft.style.height=draft.scrollHeight+'px';send.disabled=!draft.value.trim();count.textContent=(280-draft.value.length)+' characters left'});
@@ -528,23 +574,30 @@ document.getElementById('compose').addEventListener('submit',e=>{
  if(claims){toast('Nice try. Certified accounts get bounced here.',1);return}
  const k='me'+Date.now();
  const p={t:'me',a:{name:'Not_Certified_Sam',handle:'@not_certified_sam',ini:'NS',h1:205,h2:235},html:`<p class="txt">${mark(esc(v))}</p>`,n:[0,0,0,1],age:'now'};
- posts.set(k,p);feed.insertAdjacentHTML('afterbegin',card(p,k,1));
+ posts.set(k,p);mine.unshift(k);
+ FEEDS.foryou.el.insertAdjacentHTML('afterbegin',card(p,k,1));
+ const fh=FEEDS.following.el.querySelector('.fhead');(fh?fh.insertAdjacentHTML('afterend',card(p,k,1)):FEEDS.following.el.insertAdjacentHTML('afterbegin',card(p,k,1)));
  draft.value='';draft.style.height='';send.disabled=true;count.textContent='280 characters left';toast('Your post was sent');
 });
 const goCompose=()=>{scrollTo({top:0,behavior:'smooth'});setTimeout(()=>draft.focus({preventScroll:true}),300)};
 document.getElementById('fab').onclick=goCompose;
 document.getElementById('sidePost').onclick=goCompose;
-document.querySelectorAll('.tabs button').forEach(b=>b.onclick=()=>{document.querySelectorAll('.tabs button').forEach(x=>{x.classList.toggle('on',x===b);x.setAttribute('aria-selected',x===b)})});
 document.querySelectorAll('.nav:not(.theme),.bnav button').forEach(b=>b.onclick=()=>{if(b.dataset.i==='home'){scrollTo({top:0,behavior:'smooth'})}else toast('Only the timeline is open in this demo')});
 
 /* ---------- right column ---------- */
 document.getElementById('rules').innerHTML=RULES.map(x=>'<li>'+x+'</li>').join('');
 document.getElementById('trends').innerHTML=[['Trending in Testing','#NoCertNoProblem','18.2K posts'],['Tools','cy.intercept','6,410 posts'],['Hiring','#ShowMeTheRepo','12.9K posts'],['Trending','7.4 vs 7.6','3,207 posts'],['Practices','Contract testing','2,881 posts']].map(t=>`<li class="trend"><small>${t[0]}</small><b>${t[1]}</b><small>${t[2]}</small></li>`).join('');
-const W=[person(rng(7)),person(rng(99)),person(rng(512))];
-document.getElementById('wtf').innerHTML=W.map(p=>`<li>${av(p)}<div class="who"><b>${p.name}</b><br><small>${p.handle}</small></div><button class="fol">Follow</button></li>`).join('');
-document.getElementById('wtf').addEventListener('click',e=>{const b=e.target.closest('.fol');if(!b)return;const on=b.classList.toggle('on');b.textContent=on?'Following':'Follow'});
+document.getElementById('wtf').innerHTML=WHO.map((p,i)=>`<li>${av(p)}<div class="who"><b>${p.name}</b><br><small>${p.handle}</small></div><button class="fol" data-w="${i}">Follow</button></li>`).join('');
+document.getElementById('wtf').addEventListener('click',e=>{
+ const b=e.target.closest('.fol');if(!b)return;
+ const p=WHO[b.dataset.w],on=b.classList.toggle('on');
+ b.textContent=on?'Following':'Follow';
+ on?followed.add(p.handle):followed.delete(p.handle);
+ resetFollowing();if(tab==='following'){scrollTo(0,0);sync();busy=false;more()}
+ toast(on?`Following ${p.name}. Their posts are now in your Following tab.`:`Unfollowed ${p.name}.`);
+});
 
-paint();syncTheme();more();
+resetFollowing();paint();syncTheme();more();
 }
 </script>
 </body>
